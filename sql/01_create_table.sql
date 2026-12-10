@@ -1,4 +1,7 @@
-CREATE DATABASE IF NOT EXISTS papelaria_db;
+CREATE DATABASE IF NOT EXISTS papelaria_db
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
+
 USE papelaria_db;
  
 -- Tabela de Clientes
@@ -17,7 +20,7 @@ CREATE TABLE IF NOT EXISTS produtos (
     id_produto    INT AUTO_INCREMENT PRIMARY KEY,
     nome          VARCHAR(100),
     categoria     VARCHAR(50),
-    preco         DECIMAL(10, 2),
+    preco         DECIMAL(12, 2),
     estoque       INT,
     unidade       VARCHAR(20)
 );
@@ -28,7 +31,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
     id_cliente    INT,
     data_pedido   DATE,
     status        VARCHAR(20),
-    total         DECIMAL(10, 2),
+    total         DECIMAL(12, 2),
     forma_pgto    VARCHAR(30)
 );
  
@@ -38,6 +41,6 @@ CREATE TABLE IF NOT EXISTS itens_pedido (
     id_pedido     INT,
     id_produto    INT,
     quantidade    INT,
-    preco_unit    DECIMAL(10, 2),
-    subtotal      DECIMAL(10, 2)
+    preco_unit    DECIMAL(12, 2),
+    subtotal      DECIMAL(12, 2)
 );
