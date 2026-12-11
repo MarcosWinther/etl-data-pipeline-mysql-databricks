@@ -1,11 +1,8 @@
-# Manipulação de Dados
-pandas
-numpy
-pyspark
+# Execução local e testes
+pyspark>=3.5,<4.0
+pandas>=2.0,<3.0
+matplotlib>=3.7,<4.0
+seaborn>=0.13,<1.0
 
-# Visualização de Dados
-matplotlib
-seaborn
-
-# Utilidades
-dbus-python
+# Desenvolvimento e qualidade
+pytest>=8.0,<9.0

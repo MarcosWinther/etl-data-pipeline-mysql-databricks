@@ -1,19 +1,22 @@
 # Python
+# Python
 __pycache__/
 *.py[cod]
-*$py.class
+.pytest_cache/
+.venv/
 venv/
 env/
-.venv/
 
-# Jupyter Notebooks / Databricks
+# Jupyter / Databricks
 .ipynb_checkpoints/
 .databricks/
 
-# Sistema
+# IDEs e sistema
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
 
-# IDEs
-.vscode/
-.idea/
+# Logs e arquivos locais
+*.log
+.env
