@@ -69,7 +69,7 @@ Centralizadas em `src/pipeline/`:
   - `clean_orders`: status válido (`Concluído`, `Enviado`, `Processando`, `Cancelado`) e integridade com clientes da Silver (join `inner`).
   - `clean_order_items`: integridade com pedidos e produtos da Silver; o subtotal é **recalculado** e divergências acima de R$ 0,01 em relação ao valor de origem são sinalizadas (`subtotal_divergente`).
   - `build_gold`: monta a fato de vendas, excluindo pedidos cancelados do faturamento.
-- **`quality.py`** — asserções reutilizáveis: `assert_no_duplicate_keys` (chaves nulas ou duplicadas), `assert_no_orphans` (integridade referencial), `assert_non_negative` e `build_quality_summary` (fonte × aceitos × rejeitados).
+- **`quality.py`** — asserções reutilizáveis: `assert_no_duplicate_keys` (chaves nulas ou duplicadas), `assert_no_orphans` (integridade referencial) e `build_quality_summary` (fonte × aceitos × rejeitados).
 
 Valores malformados não derrubam o job: `try_cast` os converte para nulo e as validações decidem se o registro é aceito.
 
