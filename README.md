@@ -37,20 +37,20 @@ Todas as regras de transformação e asserções de qualidade são **centralizad
 3.  **Bronze 🥉**: Leitura dos CSVs de um **Unity Catalog Volume** (`/Volumes/main/default/dados_papelaria`) como **texto puro** — sem inferência de schema e sem regras de negócio, nada é descartado — e gravação em tabelas Delta `main.default.bronze_*`.
 4.  **Silver 🥈**: Transformações em **PySpark** centralizadas em `src/pipeline/transformations.py`: tipagem segura com `try_cast`, padronização de strings (`initcap`, `trim`, `upper`, `lower`), validações de domínio e integridade referencial. Asserções de `src/pipeline/quality.py` interrompem o pipeline em caso de chaves duplicadas ou nulas.
 5.  **Gold 🥇**: `build_gold` aplica joins entre as tabelas Silver e monta a tabela fato `main.default.gold_vendas_papelaria`; pedidos **cancelados não compõem o faturamento**.
-6.  **Analytics**: Gráficos gerados no notebook Gold com **Matplotlib** e **Seaborn** (faturamento mensal, por categoria e por semestre), com a agregação feita no Spark antes da conversão para Pandas.
+6.  **Analytics**: **Gráficos estáticos** (não dashboards interativos) gerados no notebook Gold com **Matplotlib** e **Seaborn** — faturamento mensal, por categoria e por semestre —, com a agregação feita no Spark antes da conversão para Pandas. Para visualização interativa, o caminho natural seria um AI/BI Dashboard sobre a tabela Gold.
 
 <br>
 
 
-## 🧱 Modelo de Dados
+## 🧱 Modelo de Dados e Fluxo por Camada
 
-Todas as tabelas residem no catálogo `main`, schema `default`:
+Todas as tabelas residem no catálogo `main`, schema `default`. Fluxo de entrada e saída de cada camada:
 
-| Camada | Tabelas | Conteúdo |
-| --- | --- | --- |
-| Bronze | `bronze_clientes`, `bronze_produtos`, `bronze_pedidos`, `bronze_itens_pedido` | Dados brutos, todas as colunas como texto |
-| Silver | `silver_clientes`, `silver_produtos`, `silver_pedidos`, `silver_itens_pedido` | Dados tipados, padronizados e validados |
-| Gold | `gold_vendas_papelaria` | Tabela fato de vendas |
+| Camada | Entrada | Saída (tabelas) | Regras aplicadas |
+| --- | --- | --- | --- |
+| Bronze 🥉 | CSVs do Volume `/Volumes/main/default/dados_papelaria` (`clientes`, `produtos`, `pedidos`, `itens_pedido`) | `bronze_clientes`, `bronze_produtos`, `bronze_pedidos`, `bronze_itens_pedido` | Nenhuma: leitura como texto puro, nada descartado |
+| Silver 🥈 | Tabelas `bronze_*` | `silver_clientes`, `silver_produtos`, `silver_pedidos`, `silver_itens_pedido` | Tipagem com `try_cast`, padronização de strings, validação de domínio e integridade referencial |
+| Gold 🥇 | `silver_pedidos` + `silver_clientes` + `silver_itens_pedido` + `silver_produtos` | `gold_vendas_papelaria` | Joins da tabela fato; pedidos cancelados fora do faturamento |
 
 **Colunas da fato Gold**: `id_pedido`, `id_item`, `data_pedido`, `id_cliente`, `cliente`, `estado`, `id_produto`, `produto`, `categoria`, `quantidade`, `preco_unit`, `faturamento`, `subtotal_divergente`.
 
@@ -73,28 +73,47 @@ Centralizadas em `src/pipeline/`:
 
 Valores malformados não derrubam o job: `try_cast` os converte para nulo e as validações decidem se o registro é aceito.
 
+### Resultados da validação (execução atual)
+
+| Tabela | Bronze (fonte) | Silver (aceitos) | Rejeitados |
+| --- | --- | --- | --- |
+| clientes | 15 | 11 | 4 |
+| produtos | 25 | 23 | 2 |
+| pedidos | 25 | 21 | 4 |
+| itens_pedido | 25 | 21 | 4 |
+
+- As asserções de chaves (`assert_no_duplicate_keys`) passaram em todas as tabelas Silver.
+- Fato `gold_vendas_papelaria`: **21 linhas** (itens de pedidos não cancelados com integridade preservada).
+- **1** produto com outlier de preço sinalizado (`indicador_preco_outlier`) — mantido, não descartado.
+- **0** itens com divergência de subtotal (`subtotal_divergente`) na execução atual.
+
 <br>
 
 
 ## 📂 Estrutura do Repositório
 
 ```text
+etl-data-pipeline-mysql-databricks/
 ├── data/
-│   └── raw/                     # CSVs exportados do MySQL (clientes, produtos, pedidos, itens_pedido)
+│   └── raw/                     # CSVs exportados do MySQL
+│       ├── clientes.csv
+│       ├── produtos.csv
+│       ├── pedidos.csv
+│       └── itens_pedido.csv
 ├── notebooks/
-│   ├── 01_bronze_layer.ipynb    # Ingestão bruta (texto puro) do Volume → Delta
-│   ├── 02_silver_layer.ipynb    # Transformações centralizadas + asserções de qualidade
-│   └── 03_gold_layer.ipynb      # Tabela fato, KPIs e visualizações
+│   ├── 01_bronze_layer.ipynb   # Bronze: ingestão bruta (texto puro) → Delta
+│   ├── 02_silver_layer.ipynb   # Silver: transformações + asserções de qualidade
+│   └── 03_gold_layer.ipynb     # Gold: fato de vendas + visualizações
 ├── sql/
-│   ├── 01_create_table.sql      # DDL do banco transacional (papelaria_db)
-│   ├── 02_insert_data.sql       # Massa de dados (corretos e inconsistentes)
-│   └── 03_export_data.sql       # Exportação CSV (INTO OUTFILE)
+│   ├── 01_create_table.sql     # DDL do banco papelaria_db
+│   ├── 02_insert_data.sql      # Massa de dados (corretos + inconsistentes)
+│   └── 03_export_data.sql      # Exportação CSV (INTO OUTFILE)
 ├── src/pipeline/
-│   ├── transformations.py       # Regras Silver e Gold
-│   └── quality.py               # Asserções de qualidade
-├── .gitignore
-├── requirements.txt             # Dependências (PySpark, Pandas, Matplotlib, Seaborn)
-└── README.md                    # Documentação principal
+│   ├── transformations.py      # Regras Silver e Gold
+│   └── quality.py              # Asserções de qualidade
+├── .gitignore                  # Filtro de arquivos desnecessários
+├── requirements.txt            # Dependências para execução local
+└── README.md                   # Documentação principal
 ```
 
 <br>
@@ -102,14 +121,37 @@ Valores malformados não derrubam o job: `try_cast` os converte para nulo e as v
 
 ## 🚀 Como Reproduzir
 
-1. **Banco de Dados:** Execute `sql/01_create_table.sql` e `sql/02_insert_data.sql` no seu MySQL local.
-2. **Exportação:** Execute `sql/03_export_data.sql` — os CSVs são gravados no diretório permitido pelo `secure_file_priv` (ajuste o caminho conforme seu ambiente).
-3. **Volume do Databricks:** Crie um Volume no Unity Catalog (neste projeto, `/Volumes/main/default/dados_papelaria`) e faça upload dos 4 CSVs (`clientes`, `produtos`, `pedidos`, `itens_pedido`).
-4. **Databricks:**
-   - Clone/importe este repositório no workspace.
-   - Ajuste `VOLUME_PATH` (notebook 01) e `PROJECT_ROOT` (notebooks 02 e 03) para a raiz do seu Git Folder.
-   - Execute os notebooks em ordem sequencial: 01 → 02 → 03. A célula `%pip install seaborn` no notebook 03 instala a dependência de visualização.
-5. **Local (opcional):** As regras de `src/pipeline/` podem ser executadas localmente com `pip install -r requirements.txt`.
+### Pré-requisitos
+
+- **MySQL 8.0+** instalado localmente.
+- **Databricks** com Unity Catalog habilitado (catálogo `main`) e permissões para criar tabelas no schema `default` e um Volume.
+- **Compute**: cluster com DBR 13+ ou Serverless — PySpark, Pandas e Matplotlib já vêm no runtime.
+
+### 1. Banco MySQL (`papelaria_db`)
+
+Execute os scripts na ordem:
+
+1. `sql/01_create_table.sql` — cria o banco **`papelaria_db`** e as tabelas `clientes`, `produtos`, `pedidos` e `itens_pedido`.
+2. `sql/02_insert_data.sql` — popula as tabelas com registros corretos e propositalmente inconsistentes.
+3. `sql/03_export_data.sql` — exporta cada tabela para CSV (`INTO OUTFILE`, `utf8mb4`) no diretório permitido pelo `secure_file_priv` (ajuste os caminhos conforme seu ambiente).
+
+### 2. Ambiente Databricks
+
+1. Clone este repositório em um **Git Folder** do workspace (ou importe os notebooks manualmente).
+2. Crie o Volume `/Volumes/main/default/dados_papelaria` e faça upload dos 4 CSVs (`clientes`, `produtos`, `pedidos`, `itens_pedido`).
+3. Ajuste as variáveis de configuração nos notebooks:
+   - `VOLUME_PATH` (notebook 01) → caminho do seu Volume.
+   - `PROJECT_ROOT` (notebooks 02 e 03) → raiz do seu Git Folder (ex.: `/Workspace/Users/<seu_usuario>/etl-data-pipeline-mysql-databricks`).
+   - `CATALOG` / `SCHEMA` (todos os notebooks) → destino das tabelas, se não usar `main.default`.
+
+### 3. Execução
+
+Execute os notebooks em ordem sequencial: `01_bronze_layer.ipynb` → `02_silver_layer.ipynb` → `03_gold_layer.ipynb`. A célula `%pip install seaborn` no notebook 03 instala a dependência de visualização no cluster.
+
+### Dependências: ambiente Databricks × ambiente local
+
+- **No Databricks**: o `requirements.txt` **não é usado** — o runtime já traz PySpark, Pandas e Matplotlib, e o notebook 03 instala o Seaborn via `%pip`.
+- **Localmente**: o `requirements.txt` descreve as dependências para executar as regras de `src/pipeline/` fora do Databricks: `pip install -r requirements.txt` (requer PySpark local).
 
 <br>
 
