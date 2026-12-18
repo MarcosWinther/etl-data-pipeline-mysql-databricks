@@ -35,7 +35,7 @@ Todas as regras de transformação e asserções de qualidade são **centralizad
 1.  **Source (MySQL)**: Banco `papelaria_db` com clientes, produtos, pedidos e itens de pedido contendo inconsistências lógicas proposais.
 2.  **Extração**: `sql/03_export_data.sql` exporta as tabelas para CSV (`INTO OUTFILE`, `utf8mb4`).
 3.  **Bronze 🥉**: Leitura dos CSVs de um **Unity Catalog Volume** (`/Volumes/main/default/dados_papelaria`) como **texto puro** — sem inferência de schema e sem regras de negócio, nada é descartado — e gravação em tabelas Delta `main.default.bronze_*`.
-4.  **Silver 🥈**: Transformações em **PySpark** centralizadas em `src/pipeline/transformations.py`: tipagem segura com `try_cast`, padronização de strings (`initcap`, `trim`, `upper`, `lower`), validações de domínio e integridade referencial. Asserções de `src/pipeline/quality.py` interrompem o pipeline em caso de chaves duplicadas ou nulas.
+4.  **Silver 🥈**: Transformações em **PySpark** centralizadas em `src/pipeline/transformations.py`: tipagem segura com `try_cast`, padronização de strings (`initcap`, `trim`, `upper`, `lower`), validações de domínio e integridade referencial. Asserções de `src/pipeline/quality.py` interrompem o pipeline em caso de chaves duplicadas ou nulas, ou de registros órfãos.
 5.  **Gold 🥇**: `build_gold` aplica joins entre as tabelas Silver e monta a tabela fato `main.default.gold_vendas_papelaria`; pedidos **cancelados não compõem o faturamento**.
 6.  **Analytics**: **Gráficos estáticos** (não dashboards interativos) gerados no notebook Gold com **Matplotlib** e **Seaborn** — faturamento mensal, por categoria e por semestre —, com a agregação feita no Spark antes da conversão para Pandas. Para visualização interativa, o caminho natural seria um AI/BI Dashboard sobre a tabela Gold.
 
@@ -78,12 +78,12 @@ Valores malformados não derrubam o job: `try_cast` os converte para nulo e as v
 | Tabela | Bronze (fonte) | Silver (aceitos) | Rejeitados |
 | --- | --- | --- | --- |
 | clientes | 15 | 11 | 4 |
-| produtos | 25 | 23 | 2 |
-| pedidos | 25 | 21 | 4 |
-| itens_pedido | 25 | 21 | 4 |
+| produtos | 25 | 21 | 4 |
+| pedidos | 25 | 20 | 5 |
+| itens_pedido | 25 | 20 | 5 |
 
-- As asserções de chaves (`assert_no_duplicate_keys`) passaram em todas as tabelas Silver.
-- Fato `gold_vendas_papelaria`: **21 linhas** (itens de pedidos não cancelados com integridade preservada).
+- As asserções de chaves (`assert_no_duplicate_keys`) passaram em todas as tabelas Silver, assim como as de integridade referencial (`assert_no_orphans`: pedidos → clientes, itens → pedidos, itens → produtos). O notebook 02 exibe ao final o relatório de qualidade (fonte × aceitos × rejeitados) gerado por `build_quality_summary`.
+- Fato `gold_vendas_papelaria`: **20 linhas** (itens de pedidos não cancelados com integridade preservada).
 - **1** produto com outlier de preço sinalizado (`indicador_preco_outlier`) — mantido, não descartado.
 - **0** itens com divergência de subtotal (`subtotal_divergente`) na execução atual.
 
@@ -150,7 +150,7 @@ Execute os notebooks em ordem sequencial: `01_bronze_layer.ipynb` → `02_silver
 
 ### Dependências: ambiente Databricks × ambiente local
 
-- **No Databricks**: o `requirements.txt` **não é usado** — o runtime já traz PySpark, Pandas e Matplotlib, e o notebook 03 instala o Seaborn via `%pip`.
+- **No Databricks**: o `requirements.txt` **não é usado** — o ambiente Databricks possui seu próprio runtime, que já traz PySpark, Pandas e Matplotlib; o notebook 03 instala o Seaborn via `%pip`.
 - **Localmente**: o `requirements.txt` descreve as dependências para executar as regras de `src/pipeline/` fora do Databricks: `pip install -r requirements.txt` (requer PySpark local).
 
 <br>
@@ -166,7 +166,7 @@ O pipeline final entrega visões claras sobre:
 <br>
 
 
-## 👨‍💻 Expert
+## 👨‍💻 Autor
 
 <p>
     <img 
