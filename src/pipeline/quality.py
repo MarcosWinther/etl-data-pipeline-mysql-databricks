@@ -58,25 +58,6 @@ def assert_no_orphans(
         )
 
 
-def assert_non_negative(
-    df: DataFrame,
-    column: str,
-    table_name: str,
-) -> None:
-    """Verifica a existência de valores nulos ou negativos."""
-
-    invalid_values = df.filter(
-        F.col(column).isNull()
-        | (F.col(column) < 0)
-    )
-
-    if invalid_values.limit(1).count() > 0:
-        raise AssertionError(
-            f"{table_name}: valores nulos ou negativos "
-            f"encontrados na coluna {column}."
-        )
-
-
 def build_quality_summary(
     source_count: int,
     accepted_df: DataFrame,

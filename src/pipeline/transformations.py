@@ -160,8 +160,12 @@ def clean_order_items(
     )
 
 
-def build_gold(silver_orders: DataFrame, silver_clients: DataFrame,
-               silver_items: DataFrame, silver_products: DataFrame) -> DataFrame:
+def build_gold(
+    silver_orders: DataFrame,
+    silver_clients: DataFrame,
+    silver_items: DataFrame,
+    silver_products: DataFrame,
+) -> DataFrame:
     """Monta fato de vendas; pedidos cancelados não compõem faturamento."""
     orders = silver_orders.filter(F.col("status") != "Cancelado").alias("p")
     clients = silver_clients.alias("c")
