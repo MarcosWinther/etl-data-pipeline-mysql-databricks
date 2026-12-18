@@ -3,9 +3,10 @@
 <p align="center">
   <img src="https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white" />
   <img src="https://img.shields.io/badge/Databricks-FF3621?style=for-the-badge&logo=databricks&logoColor=white" />
-  <img src="https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white" />
+  <img src="https://img.shields.io/badge/Delta_Lake-012B61?style=for-the-badge&logo=apache&logoColor=white" />
   <img src="https://img.shields.io/badge/Apache_Spark-E25A1C?style=for-the-badge&logo=apachespark&logoColor=white" />
-  <img src="https://img.shields.io/badge/Matplotlib-3776AB?style=for-the-badge&logo=python&logoColor=white" />
+  <img src="https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white" />
+  <img src="https://img.shields.io/badge/Seaborn-3776AB?style=for-the-badge&logo=python&logoColor=white" />
 </p>
 
 <br>
@@ -14,7 +15,9 @@
 ## 📖 Sobre o Projeto
 Este repositório apresenta um pipeline de dados de ponta a ponta (End-to-End) focado em uma rede de papelarias. O objetivo principal é demonstrar a movimentação de dados desde um ambiente transacional (**MySQL**) até a camada analítica no **Databricks**, utilizando a **Arquitetura de Medalhão** (Bronze, Silver e Gold).
 
-O diferencial deste projeto é o tratamento de dados propositalmente "sujos" (inconsistências de datas, valores negativos e nulos), simulando os desafios reais de um Engenheiro de Dados.
+O diferencial deste projeto é o tratamento de dados propositalmente "sujos" (datas inválidas, valores negativos, nulos, registros órfãos e divergências de subtotal), simulando os desafios reais de um Engenheiro de Dados.
+
+Todas as regras de transformação e asserções de qualidade são **centralizadas em código versionado** (`src/`), e não nos notebooks: os notebooks apenas orquestram a execução das camadas.
 
 <br>
 
@@ -29,12 +32,46 @@ O diferencial deste projeto é o tratamento de dados propositalmente "sujos" (in
 
 ## 🏗️ Arquitetura do Pipeline
 
-1.  **Source (MySQL)**: Dados de clientes, produtos e pedidos com inconsistências lógicas.
-2.  **Extração**: Scripts SQL para exportação otimizada em CSV.
-3.  **Bronze 🥉**: Ingestão bruta para o **Unity Catalog (Volumes)** e conversão para Delta Tables.
-4.  **Silver 🥈**: Limpeza pesada utilizando **Pandas API on Spark**, tratando outliers, nulos e padronização de strings.
-5.  **Gold 🥇**: Aplicação de JOINS complexos e regras de negócio para consolidação dos dados.
-6.  **Analytics**: Dashboards desenvolvidos com **Matplotlib** e **Seaborn**.
+1.  **Source (MySQL)**: Banco `papelaria_db` com clientes, produtos, pedidos e itens de pedido contendo inconsistências lógicas proposais.
+2.  **Extração**: `sql/03_export_data.sql` exporta as tabelas para CSV (`INTO OUTFILE`, `utf8mb4`).
+3.  **Bronze 🥉**: Leitura dos CSVs de um **Unity Catalog Volume** (`/Volumes/main/default/dados_papelaria`) como **texto puro** — sem inferência de schema e sem regras de negócio, nada é descartado — e gravação em tabelas Delta `main.default.bronze_*`.
+4.  **Silver 🥈**: Transformações em **PySpark** centralizadas em `src/pipeline/transformations.py`: tipagem segura com `try_cast`, padronização de strings (`initcap`, `trim`, `upper`, `lower`), validações de domínio e integridade referencial. Asserções de `src/pipeline/quality.py` interrompem o pipeline em caso de chaves duplicadas ou nulas.
+5.  **Gold 🥇**: `build_gold` aplica joins entre as tabelas Silver e monta a tabela fato `main.default.gold_vendas_papelaria`; pedidos **cancelados não compõem o faturamento**.
+6.  **Analytics**: Gráficos gerados no notebook Gold com **Matplotlib** e **Seaborn** (faturamento mensal, por categoria e por semestre), com a agregação feita no Spark antes da conversão para Pandas.
+
+<br>
+
+
+## 🧱 Modelo de Dados
+
+Todas as tabelas residem no catálogo `main`, schema `default`:
+
+| Camada | Tabelas | Conteúdo |
+| --- | --- | --- |
+| Bronze | `bronze_clientes`, `bronze_produtos`, `bronze_pedidos`, `bronze_itens_pedido` | Dados brutos, todas as colunas como texto |
+| Silver | `silver_clientes`, `silver_produtos`, `silver_pedidos`, `silver_itens_pedido` | Dados tipados, padronizados e validados |
+| Gold | `gold_vendas_papelaria` | Tabela fato de vendas |
+
+**Colunas da fato Gold**: `id_pedido`, `id_item`, `data_pedido`, `id_cliente`, `cliente`, `estado`, `id_produto`, `produto`, `categoria`, `quantidade`, `preco_unit`, `faturamento`, `subtotal_divergente`.
+
+O **faturamento** é a soma dos subtotais **calculados** (quantidade × preço unitário) dos itens de pedidos **não cancelados**.
+
+<br>
+
+
+## 🧪 Regras de Qualidade e Transformação
+
+Centralizadas em `src/pipeline/`:
+
+- **`transformations.py`** — transformações determinísticas das camadas Silver e Gold:
+  - `clean_clients`: UF válida (27 estados), `data_cadastro` entre 2000-01-01 e a data atual, e-mail validado por regex (inválidos viram nulos, não descartam o registro).
+  - `clean_products`: preço > 0 e estoque ≥ 0; outliers de preço (acima de R$ 1.000,00) são **sinalizados** (`indicador_preco_outlier`), não descartados.
+  - `clean_orders`: status válido (`Concluído`, `Enviado`, `Processando`, `Cancelado`) e integridade com clientes da Silver (join `inner`).
+  - `clean_order_items`: integridade com pedidos e produtos da Silver; o subtotal é **recalculado** e divergências acima de R$ 0,01 em relação ao valor de origem são sinalizadas (`subtotal_divergente`).
+  - `build_gold`: monta a fato de vendas, excluindo pedidos cancelados do faturamento.
+- **`quality.py`** — asserções reutilizáveis: `assert_no_duplicate_keys` (chaves nulas ou duplicadas), `assert_no_orphans` (integridade referencial), `assert_non_negative` e `build_quality_summary` (fonte × aceitos × rejeitados).
+
+Valores malformados não derrubam o job: `try_cast` os converte para nulo e as validações decidem se o registro é aceito.
 
 <br>
 
@@ -43,18 +80,21 @@ O diferencial deste projeto é o tratamento de dados propositalmente "sujos" (in
 
 ```text
 ├── data/
-│   └── raw/                # Arquivos CSV originais (Raw Data)
+│   └── raw/                     # CSVs exportados do MySQL (clientes, produtos, pedidos, itens_pedido)
 ├── notebooks/
-│   ├── 01_bronze_layer     # Ingestão e metadados
-│   ├── 02_silver_layer     # Limpeza e Pandas API on Spark
-│   └── 03_gold_layer       # Business Rules e Visualização
+│   ├── 01_bronze_layer.ipynb    # Ingestão bruta (texto puro) do Volume → Delta
+│   ├── 02_silver_layer.ipynb    # Transformações centralizadas + asserções de qualidade
+│   └── 03_gold_layer.ipynb      # Tabela fato, KPIs e visualizações
 ├── sql/
-│   ├── create_tables.sql   # DDL do banco transacional
-│   ├── insert_data.sql     # Massa de dados (corretos e inconsistentes)
-│   └── export_data.sql     # Script de exportação CSV
-├── .gitignore              # Filtro de arquivos desnecessários
-├── requirements.txt        # Dependências do projeto
-└── README.md               # Documentação principal
+│   ├── 01_create_table.sql      # DDL do banco transacional (papelaria_db)
+│   ├── 02_insert_data.sql       # Massa de dados (corretos e inconsistentes)
+│   └── 03_export_data.sql       # Exportação CSV (INTO OUTFILE)
+├── src/pipeline/
+│   ├── transformations.py       # Regras Silver e Gold
+│   └── quality.py               # Asserções de qualidade
+├── .gitignore
+├── requirements.txt             # Dependências (PySpark, Pandas, Matplotlib, Seaborn)
+└── README.md                    # Documentação principal
 ```
 
 <br>
@@ -62,12 +102,14 @@ O diferencial deste projeto é o tratamento de dados propositalmente "sujos" (in
 
 ## 🚀 Como Reproduzir
 
-1. **Banco de Dados:** Execute os scripts da pasta /sql no seu MySQL local.
-2. **Exportação:** Gere os CSVs e coloque-os na pasta data/raw (ou suba direto no Volume do Databricks).
-3. **Databricks:**
-   - Importe os notebooks.
-   - No Notebook 01, aponte o caminho para o seu Volume do Unity Catalog.
-   - Execute as células em ordem sequencial.
+1. **Banco de Dados:** Execute `sql/01_create_table.sql` e `sql/02_insert_data.sql` no seu MySQL local.
+2. **Exportação:** Execute `sql/03_export_data.sql` — os CSVs são gravados no diretório permitido pelo `secure_file_priv` (ajuste o caminho conforme seu ambiente).
+3. **Volume do Databricks:** Crie um Volume no Unity Catalog (neste projeto, `/Volumes/main/default/dados_papelaria`) e faça upload dos 4 CSVs (`clientes`, `produtos`, `pedidos`, `itens_pedido`).
+4. **Databricks:**
+   - Clone/importe este repositório no workspace.
+   - Ajuste `VOLUME_PATH` (notebook 01) e `PROJECT_ROOT` (notebooks 02 e 03) para a raiz do seu Git Folder.
+   - Execute os notebooks em ordem sequencial: 01 → 02 → 03. A célula `%pip install seaborn` no notebook 03 instala a dependência de visualização.
+5. **Local (opcional):** As regras de `src/pipeline/` podem ser executadas localmente com `pip install -r requirements.txt`.
 
 <br>
 
@@ -76,8 +118,8 @@ O diferencial deste projeto é o tratamento de dados propositalmente "sujos" (in
 
 O pipeline final entrega visões claras sobre:
    - **Evolução Mensal:** Linha de tendência de faturamento.
-   - **Performance por Categoria:** Quais produtos (Escrita, Papelaria, Escolar) trazem mais margem.
-   - **Visão Semestral:** Comparativo de desempenho entre o 1º e 2º semestre.
+   - **Performance por Categoria:** Comparativo entre as categorias de produto (Escolar, Escrita, Escritório, Eletrônicos, Papelaria e Suprimentos).
+   - **Visão Semestral:** Comparativo de desempenho entre o 1º e o 2º semestre.
 
 <br>
 
