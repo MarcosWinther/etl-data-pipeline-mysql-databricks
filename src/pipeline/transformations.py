@@ -1,4 +1,3 @@
-
 """Transformações determinísticas das camadas Silver e Gold."""
 
 from pyspark.sql import DataFrame
