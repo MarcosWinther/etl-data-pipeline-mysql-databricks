@@ -7,6 +7,7 @@
   <img src="https://img.shields.io/badge/Apache_Spark-E25A1C?style=for-the-badge&logo=apachespark&logoColor=white" />
   <img src="https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white" />
   <img src="https://img.shields.io/badge/Seaborn-3776AB?style=for-the-badge&logo=python&logoColor=white" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-5c5c5c?style=for-the-badge" /></a>
 </p>
 
 <br>
@@ -32,7 +33,7 @@ Todas as regras de transformação e asserções de qualidade são **centralizad
 
 ## 🏗️ Arquitetura do Pipeline
 
-1.  **Source (MySQL)**: Banco `papelaria_db` com clientes, produtos, pedidos e itens de pedido contendo inconsistências lógicas proposais.
+1.  **Source (MySQL)**: Banco `papelaria_db` com clientes, produtos, pedidos e itens de pedido contendo inconsistências lógicas propositais.
 2.  **Extração**: `sql/03_export_data.sql` exporta as tabelas para CSV (`INTO OUTFILE`, `utf8mb4`).
 3.  **Bronze 🥉**: Leitura dos CSVs de um **Unity Catalog Volume** (`/Volumes/main/default/dados_papelaria`) como **texto puro** — sem inferência de schema e sem regras de negócio, nada é descartado — e gravação em tabelas Delta `main.default.bronze_*`.
 4.  **Silver 🥈**: Transformações em **PySpark** centralizadas em `src/pipeline/transformations.py`: tipagem segura com `try_cast`, padronização de strings (`initcap`, `trim`, `upper`, `lower`), validações de domínio e integridade referencial. Asserções de `src/pipeline/quality.py` interrompem o pipeline em caso de chaves duplicadas ou nulas, ou de registros órfãos.
@@ -109,8 +110,10 @@ etl-data-pipeline-mysql-databricks/
 │   ├── 02_insert_data.sql      # Massa de dados (corretos + inconsistentes)
 │   └── 03_export_data.sql      # Exportação CSV (INTO OUTFILE)
 ├── src/pipeline/
+│   ├── __init__.py             # Pacote do pipeline
 │   ├── transformations.py      # Regras Silver e Gold
 │   └── quality.py              # Asserções de qualidade
+├── LICENSE                     # Licença MIT
 ├── .gitignore                  # Filtro de arquivos desnecessários
 ├── requirements.txt            # Dependências para execução local
 └── README.md                   # Documentação principal
@@ -162,6 +165,13 @@ O pipeline final entrega visões claras sobre:
    - **Evolução Mensal:** Linha de tendência de faturamento.
    - **Performance por Categoria:** Comparativo entre as categorias de produto (Escolar, Escrita, Escritório, Eletrônicos, Papelaria e Suprimentos).
    - **Visão Semestral:** Comparativo de desempenho entre o 1º e o 2º semestre.
+
+<br>
+
+
+## 📄 Licença
+
+Distribuído sob a licença [MIT](./LICENSE).
 
 <br>
 
