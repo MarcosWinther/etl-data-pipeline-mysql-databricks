@@ -8,6 +8,9 @@
   <img src="https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white" />
   <img src="https://img.shields.io/badge/Seaborn-3776AB?style=for-the-badge&logo=python&logoColor=white" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-5c5c5c?style=for-the-badge" /></a>
+  <a href="https://github.com/MarcosWinther/etl-data-pipeline-mysql-databricks/actions/workflows/ci.yml">
+    <img src="https://github.com/MarcosWinther/etl-data-pipeline-mysql-databricks/actions/workflows/ci.yml/badge.svg?style=for-the-badge" />
+  </a>
 </p>
 
 <br>
@@ -39,6 +42,16 @@ Todas as regras de transformação e asserções de qualidade são **centralizad
 4.  **Silver 🥈**: Transformações em **PySpark** centralizadas em `src/pipeline/transformations.py`: tipagem segura com `try_cast`, padronização de strings (`initcap`, `trim`, `upper`, `lower`), validações de domínio e integridade referencial. Asserções de `src/pipeline/quality.py` interrompem o pipeline em caso de chaves duplicadas ou nulas, ou de registros órfãos.
 5.  **Gold 🥇**: `build_gold` aplica joins entre as tabelas Silver e monta a tabela fato `main.default.gold_vendas_papelaria`; pedidos **cancelados não compõem o faturamento**.
 6.  **Analytics**: **Gráficos estáticos** (não dashboards interativos) gerados no notebook Gold com **Matplotlib** e **Seaborn** — faturamento mensal, por categoria e por semestre —, com a agregação feita no Spark antes da conversão para Pandas. Para visualização interativa, o caminho natural seria um AI/BI Dashboard sobre a tabela Gold.
+
+```mermaid
+flowchart LR
+    A[(MySQL<br>papelaria_db)] -->|INTO OUTFILE utf8mb4| B[CSVs]
+    B -->|upload| C[(UC Volume<br>dados_papelaria)]
+    C -->|texto puro| D[🥉 Bronze<br>bronze_* Delta]
+    D -->|transformations.py<br>+ quality.py| E[🥈 Silver<br>silver_* Delta]
+    E -->|build_gold| F[🥇 Gold<br>gold_vendas_papelaria]
+    F -->|agregação Spark<br>+ Pandas| G[📊 Insights<br>Matplotlib / Seaborn]
+```
 
 <br>
 
@@ -113,9 +126,14 @@ etl-data-pipeline-mysql-databricks/
 │   ├── __init__.py             # Pacote do pipeline
 │   ├── transformations.py      # Regras Silver e Gold
 │   └── quality.py              # Asserções de qualidade
+├── tests/                      # Testes unitários (pytest)
+│   ├── conftest.py             # Fixture de SparkSession
+│   ├── test_transformations.py # Testes das regras Silver e Gold
+│   └── test_quality.py         # Testes das asserções de qualidade
+├── .github/workflows/ci.yml    # CI: testes a cada push/PR no main
 ├── LICENSE                     # Licença MIT
 ├── .gitignore                  # Filtro de arquivos desnecessários
-├── requirements.txt            # Dependências para execução local
+├── requirements.txt            # Dependências para execução local e testes
 └── README.md                   # Documentação principal
 ```
 
@@ -151,10 +169,18 @@ Execute os scripts na ordem:
 
 Execute os notebooks em ordem sequencial: `01_bronze_layer.ipynb` → `02_silver_layer.ipynb` → `03_gold_layer.ipynb`. A célula `%pip install seaborn` no notebook 03 instala a dependência de visualização no cluster.
 
+### 4. Testes unitários (opcional, ambiente local)
+
+As regras de `src/pipeline/` são cobertas por testes em `tests/`, executáveis fora do Databricks com uma SparkSession local:
+
+`pytest tests/ -v`
+
+O workflow [CI](.github/workflows/ci.yml) do GitHub Actions roda essa suíte automaticamente a cada push e pull request no branch `main`.
+
 ### Dependências: ambiente Databricks × ambiente local
 
 - **No Databricks**: o `requirements.txt` **não é usado** — o ambiente Databricks possui seu próprio runtime, que já traz PySpark, Pandas e Matplotlib; o notebook 03 instala o Seaborn via `%pip`.
-- **Localmente**: o `requirements.txt` descreve as dependências para executar as regras de `src/pipeline/` fora do Databricks: `pip install -r requirements.txt` (requer PySpark local).
+- **Localmente**: o `requirements.txt` descreve as dependências para executar as regras de `src/pipeline/` fora do Databricks: `pip install -r requirements.txt` (requer PySpark local; inclui `pytest` para os testes unitários).
 
 <br>
 
