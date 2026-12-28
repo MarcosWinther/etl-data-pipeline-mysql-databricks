@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/Seaborn-3776AB?style=for-the-badge&logo=python&logoColor=white" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-5c5c5c?style=for-the-badge" /></a>
   <a href="https://github.com/MarcosWinther/etl-data-pipeline-mysql-databricks/actions/workflows/ci.yml">
-    <img src="https://github.com/MarcosWinther/etl-data-pipeline-mysql-databricks/actions/workflows/ci.yml/badge.svg?style=for-the-badge" />
+    <img src="https://img.shields.io/github/actions/workflow/status/MarcosWinther/etl-data-pipeline-mysql-databricks/ci.yml?style=for-the-badge&branch=main&logo=githubactions&logoColor=white&label=CI" />
   </a>
 </p>
 
